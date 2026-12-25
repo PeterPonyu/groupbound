@@ -1,0 +1,65 @@
+[
+ {
+  "alpha": 0.25,
+  "rho": 0.02,
+  "delta": 0.1,
+  "feasible": true,
+  "D": 0.1224744871391589,
+  "margin": 0.1283365046444555,
+  "margin_over_D": 1.0478631725041316,
+  "proved_bound": 2.0,
+  "ok": true
+ },
+ {
+  "alpha": 0.5,
+  "rho": 0.05,
+  "delta": 0.1,
+  "feasible": true,
+  "D": 0.22360679774997896,
+  "margin": 0.2396542814232412,
+  "margin_over_D": 1.0717665287224647,
+  "proved_bound": 2.0,
+  "ok": true
+ },
+ {
+  "alpha": 0.5,
+  "rho": 0.2,
+  "delta": 0.1,
+  "feasible": true,
+  "D": 0.4472135954999579,
+  "margin": 0.44723157125011803,
+  "margin_over_D": 1.0000401949993045,
+  "proved_bound": 1.118033988749895,
+  "ok": true
+ },
+ {
+  "alpha": 0.1,
+  "rho": 0.005,
+  "delta": 0.05,
+  "feasible": true,
+  "D": 0.06363961030678929,
+  "margin": 0.06364610704468113,
+  "margin_over_D": 1.0001020863870869,
+  "proved_bound": 1.5713484026367721,
+  "ok": true
+ },
+ {
+  "alpha": 0.4,
+  "rho": 0.01,
+  "delta": 0.01,
+  "feasible": true,
+  "D": 0.34292856398964494,
+  "margin": 0.3429497627782485,
+  "margin_over_D": 1.0000618169229094,
+  "proved_bound": 1.1664236870396087,
+  "ok": true
+ },
+ {
+  "alpha": 0.25,
+  "rho": 0.3,
+  "delta": 0.1,
+  "feasible": false,
+  "power_at_mean_0": 0.21111111111111114,
+  "ok": true
+ }
+]

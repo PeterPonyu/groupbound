@@ -1,0 +1,68 @@
+{
+ "arithmetic": "decimal, 40 digits, directed rounding",
+ "lists": [
+  {
+   "constant": "3.2",
+   "delta": "0.1",
+   "intervals": 1,
+   "largest": 3.180265543301916
+  },
+  {
+   "constant": "3.2",
+   "delta": "0.09",
+   "intervals": 2,
+   "largest": 3.1971991718976
+  },
+  {
+   "constant": "3.2",
+   "delta": "0.08",
+   "intervals": 3,
+   "largest": 3.199293871836292
+  },
+  {
+   "constant": "3.2",
+   "delta": "0.07",
+   "intervals": 20,
+   "largest": 3.1999774814841415
+  },
+  {
+   "constant": "3.1",
+   "delta": "0.05",
+   "intervals": 21,
+   "largest": 3.099975376682559
+  },
+  {
+   "constant": "2.8",
+   "delta": "0.01",
+   "intervals": 29,
+   "largest": 2.799995242586201
+  },
+  {
+   "constant": "2.5",
+   "delta": "0.0001",
+   "intervals": 35,
+   "largest": 2.4999984446891546
+  },
+  {
+   "constant": "2.4",
+   "delta": "0.0001",
+   "intervals": 2,
+   "largest": 2.3982232844396822
+  },
+  {
+   "constant": "2.1",
+   "delta": "0.0001",
+   "intervals": 1,
+   "largest": 2.084205684846131
+  }
+ ],
+ "factor_four": {
+  "f1(0+)": 3.170375287541827,
+  "f1(ln10/3)": 3.6141537271519812,
+  "f1(7/4)": 3.917813857656093,
+  "f2(7/4)": 3.9864844550163387,
+  "f3(ln10)": 3.918562676005955
+ },
+ "intervals": 114,
+ "largest_difference_from_first_program": 4.440892098500626e-16
+}

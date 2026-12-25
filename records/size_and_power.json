@@ -1,0 +1,80 @@
+{
+ "seed": 1,
+ "designs": 40,
+ "laws": 310655,
+ "failures": [],
+ "tests": {
+  "Test 1": {
+   "designs": 33,
+   "with_power": 22,
+   "size_over_delta": 0.20293997508461795,
+   "power": 0.7536206501972336
+  },
+  "Test 2, j >= 1": {
+   "designs": 24,
+   "with_power": 13,
+   "size_over_delta": 0.10842256284919873,
+   "power": 0.6326560896540798
+  },
+  "Test 3": {
+   "designs": 40,
+   "with_power": 24,
+   "size_over_delta": 0.1519929938305157,
+   "power": 0.6229764920482943
+  },
+  "(M)": {
+   "designs": 40,
+   "with_power": 18,
+   "size_over_delta": 0.9963931731849316,
+   "power": 0.5424093077349635
+  },
+  "(C)": {
+   "designs": 20,
+   "with_power": 10,
+   "size_over_delta": 0.2605644650365522,
+   "power": 0.8423723540545124
+  },
+  "(B)": {
+   "designs": 38,
+   "with_power": 25,
+   "size_over_delta": 0.25401989869742725,
+   "power": 0.7547789334590722
+  },
+  "(S)": {
+   "designs": 14,
+   "with_power": 8,
+   "size_over_delta": 0.13511683057533147,
+   "power": 0.7383611010047085
+  },
+  "deterministic largest mean": {
+   "designs": 40,
+   "with_power": 25,
+   "size_over_delta": 0.9993989191026925,
+   "power": 0.502143759865427
+  },
+  "all losses zero": {
+   "designs": 35,
+   "with_power": 35,
+   "size_over_delta": 0.4667529527160799,
+   "power": 0.5
+  },
+  "empirical Bernstein": {
+   "designs": 37,
+   "with_power": 1,
+   "size_over_delta": 6.215877716395722e-42,
+   "power": 0.9228682206815974
+  },
+  "Test 2, j = 0": {
+   "designs": 16,
+   "with_power": 12,
+   "size_over_delta": 0.9995117509032639,
+   "power": 0.5167197645444468
+  },
+  "randomised largest mean": {
+   "designs": 3,
+   "with_power": 3,
+   "size_over_delta": 0.9900156459955362,
+   "power": 0.5006257789817151
+  }
+ }
+}
