@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "groupbound"
-version = "1.0.0"
-description = "Certify that a mean loss is below a level from a few independent clusters"
+version = "1.1.0"
+description = "Guarantees for a mean loss from a few independent sites"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

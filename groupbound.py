@@ -17,7 +17,7 @@ from typing import Callable, NamedTuple
 import numpy as np
 from scipy.stats import beta, binom
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 LN2 = math.log(2)
 
 
@@ -34,7 +34,7 @@ class Bounds(NamedTuple):
     """Bounds on the smallest margin that any test can reach. All are infinite if no test certifies even a mean of 0 with probability 1/2."""
 
     explicit: float      # the formula D; the smallest margin lies between D and 4 D
-    lower: float         # the best bound from two laws on two common points
+    lower: float         # the larger of two_point_bound() and rare_cluster_bound()
     upper: float         # the smallest margin of the tests in rules()
     rule: str | None     # the test that reaches it
 
@@ -54,7 +54,8 @@ def bounds(alpha, rho, clusters, delta):
     if explicit == math.inf:
         return Bounds(math.inf, math.inf, math.inf, None)
     best = min(rules(alpha, rho, clusters, delta), key=lambda rule: rule.margin)
-    return Bounds(explicit, max(explicit, two_point_bound(alpha, rho, clusters, delta)), best.margin, best.name)
+    lower = max(explicit, two_point_bound(alpha, rho, clusters, delta), rare_cluster_bound(alpha, rho, clusters, delta))
+    return Bounds(explicit, lower, best.margin, best.name)
 
 
 def certify(losses, alpha, rho, delta, rng=None):
@@ -179,7 +180,7 @@ def _minimise(f, low, high):
     return min(((float(t[i]), y[i]), (float(middle), f(middle))), key=lambda pair: pair[1])
 
 
-# ------------------------------------------------------------------------------------------------------- the lower bound
+# ------------------------------------------------------------------------------------------------------ the lower bounds
 def _binomial_test(G, delta, p0):
     """The most powerful test of level delta that certifies at small counts from Bin(G, p0): always up to `below`, with probability `extra` at the next."""
     k = binom.ppf(delta, G, p0).astype(int)
@@ -222,6 +223,26 @@ def two_point_bound(alpha, rho, clusters, delta):
     coarse = excluded(grid)
     i = int(np.argmax(coarse))
     return float(max(coarse[i], excluded(np.linspace(grid[max(i - 1, 0)], grid[min(i + 1, len(grid) - 1)], 200)).max()))
+
+
+def rare_cluster_bound(alpha, rho, clusters, delta):
+    """The largest margin that two laws exclude which share one point, if the law with mean alpha has a rare bad cluster and the other a rare good one.
+
+    A sample that shows only the common point is certified with probability at most p; every p from delta to 1/2 gives a valid bound."""
+    _check(alpha, rho, clusters, delta)
+    v = rho * alpha * (1 - alpha)
+
+    def excluded(p):
+        odds = np.expm1(np.log(p / delta) / clusters)                       # of the rare bad cluster
+        t = np.minimum(np.sqrt(v * odds), (1 - alpha) * odds)
+        common, q = alpha - t, -np.expm1(-np.log(2 * (1 - p)) / clusters)   # q: the share of the rare good cluster
+        # the largest distance z <= common of the good cluster with q (1 - q) z^2 <= rho m (1 - m), where m = common - q z
+        a, b, c = q * (1 - q) + rho * q * q, rho * q * (1 - 2 * common), -rho * common * (1 - common)
+        z = np.where(a > 0, (-b + np.sqrt(np.maximum(b * b - 4 * a * c, 0))) / np.where(a > 0, 2 * a, 1), common)
+        return np.where(common >= 0, t + q * np.minimum(z, common), 0.0)
+    grid = delta + (0.5 - delta) * np.linspace(0, 1, 4001)
+    i = int(np.argmax(excluded(grid)))
+    return float(excluded(np.linspace(grid[max(i - 1, 0)], grid[min(i + 1, len(grid) - 1)], 4001)).max())
 
 
 # ------------------------------------------------------------------------------------------------------------ input checks

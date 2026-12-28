@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Best two-point lower bound and best proved upper bound on the minimax margin at practical levels.
+"""Best lower bound and best proved upper bound on the smallest certifiable margin at practical levels.
 
-Lower bound: for every p0 the pair P0 = (1-p0) d_a + p0 d_{a+w}, P1 = (1-p1) d_a + p1 d_{a+w} on common atoms, with the
-largest admissible spread w and the smallest p1 at which the most powerful randomised level-delta test has power 1/2.
+Lower bound: the larger of two. (1) Two common points: for every p0 the pair P0 = (1-p0) d_a + p0 d_{a+w}, P1 = (1-p1) d_a + p1 d_{a+w},
+with the largest admissible spread w and the smallest p1 at which the most powerful randomised level-delta test has power 1/2.
+(2) A rare cluster on either side: the null law has a rare bad cluster, the alternative a rare good one, and they share one point.
 Upper bound: the smallest of the proved margins (each formula is valid at every tuning value).
 Writes records/practical_levels.json.   Usage: python -I -B checks/practical_levels.py
 """
@@ -69,6 +70,31 @@ def lower(G, d, designs):
         mf = two_point(G, d, a, rho, fine, p1_star(G, d, fine))
         out.append(float(max(m.max(), mf.max())))
     return out
+
+
+def both_sides_at(G, d, a, rho, p):
+    """alpha minus the mean of the alternative, for an array of p in [d, 1/2]: the null law has mass 1-h at c = a-t and mass h above a,
+    the alternative mass 1-q at c and mass q at c-z. A sample that shows only c is certified with probability at most p = d/(1-h)^G."""
+    v = rho*a*(1 - a)
+    y = np.expm1(np.log(p/d)/G)
+    t = np.minimum(np.sqrt(v*y), (1 - a)*y)
+    q = -np.expm1(-np.log(2*(1 - p))/G)
+    c = a - t
+    # the largest z <= c with q(1-q)z^2 <= rho m(1-m) for the mean m = c-qz of the alternative
+    A, E, C = q*(1 - q) + rho*q*q, rho*q*(1 - 2*c), -rho*c*(1 - c)
+    z = np.where(A > 0, (-E + np.sqrt(np.maximum(E*E - 4*A*C, 0)))/np.where(A > 0, 2*A, 1), c)
+    z = np.minimum(z, c)
+    return np.where(c >= 0, t + q*z, 0.), dict(t=t, q=q, z=z)
+
+
+def both_sides(G, d, a, rho):
+    """the best of these bounds over p, and the numbers behind it"""
+    grid = d + (.5 - d)*np.linspace(0, 1, 4001)
+    i = int(np.argmax(both_sides_at(G, d, a, rho, grid)[0]))
+    fine = np.linspace(grid[max(i - 1, 0)], grid[min(i + 1, len(grid) - 1)], 4001)
+    m, w = both_sides_at(G, d, a, rho, fine)
+    j = int(np.argmax(m))
+    return float(m[j]), {k: float(x[j]) for k, x in w.items()} | {"p": float(fine[j])}
 
 
 def golden(f, lo, hi, n=80):
@@ -148,9 +174,11 @@ def main():
                 D = max(D1, math.sqrt(v*B/G))
                 U, arm = upper(G, d, a, r, osv, a - pa[a])
                 tp = max(tp, D)
-                assert D <= tp*(1 + 1e-9) and tp <= U*(1 + 1e-9) and U <= 4*D, (G, d, a, r, D, tp, U)
+                bs = both_sides(G, d, a, r)[0]
+                lo = max(tp, bs)
+                assert D <= lo*(1 + 1e-9) and lo <= U*(1 + 1e-9) and U <= 4*D, (G, d, a, r, D, tp, bs, U)
                 rows.append(dict(alpha=a, rho=r, G=G, delta=d, branch="linear" if (1 - a)*x < math.sqrt(v*x) else "sqrt",
-                                 D=D, lower=tp, upper=U, test=arm, root=math.sqrt(v*x)))
+                                 D=D, two_point=tp, both_sides=bs, lower=lo, upper=U, test=arm, root=math.sqrt(v*x)))
     out = {"grid": {"alpha": ALPHAS, "rho": RHOS, "G": GS, "delta": DELTAS}, "n_grid_per_level": len(ALPHAS)*len(RHOS)*len(GS),
            "summary": {}, "rows": rows}
     for d in DELTAS:
@@ -178,7 +206,7 @@ def main():
             v = r*a*(1 - a)
             if v*x > a*a:
                 continue
-            tp = lower(G, d, [(a, r)])[0]
+            tp = max(lower(G, d, [(a, r)])[0], both_sides(G, d, a, r)[0])
             D = max(min(math.sqrt(v*x), (1 - a)*x), math.sqrt(v*(-math.log(4*d))/G))
             U, arm = upper(G, d, a, r, order_stat(G, d), a - float(p1_star(G, d, np.array([a]))[0]))
             cur.append(dict(G=G, D=D, lower=max(tp, D), upper=U, test=arm, rare=min(math.sqrt(v*x), (1 - a)*x),

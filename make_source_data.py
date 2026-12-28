@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-FIGURE = dict(samples="figure_1_samples", lower="figure_2a_lower_bound", borders="figure_2a_borders", upper="figure_2b_upper_bound", example="figure_3a_bounds",
-              ratios="figure_3b_ratios", designs="figure_3b_designs", tests="table_1_tests", constants="table_2_constants", levels="table_E1_practical_levels")
+FIGURE = dict(samples="samples", lower="lower_bound", borders="borders", upper="upper_bound", example="bounds", ratios="ratios", designs="designs", tests="three_tests",
+              constants="constants", levels="ratios_by_error_level", sites="number_of_sites", plants="plant_levels", recordings="recordings", certified="recording_levels")
 RULE = {"Cantelli mean": "mean, Cantelli", "M": "mean, Cantelli", "Bernstein mean": "mean, Bernstein", "Catoni": "Catoni sum", "C": "Catoni sum",
         "winsorised Bennett": "capped gains", "B": "capped gains", "influence function": "one-sided sum", "S": "one-sided sum", "order statistic": "count",
         "count": "count", "binarised": "binomial after rounding", "all-zero": "all losses zero", "random": "largest loss, randomised"}
@@ -109,6 +109,47 @@ def levels():
     yield "delta", "designs", "median", "quantile_90", "largest", "largest_lower_over_D"
     for delta, q in record("practical_levels")["summary"].items():
         yield float(delta), q["n"], q["median"], q["q90"], q["max"], q["lower_over_D_max"]
+
+
+def sites():
+    """How many sites a demonstration at delta = 0.05 needs."""
+    yield "level", "variance_cap", "without_any_loss", "no_test_below", "enough", "test"
+    for level, caps in record("number_of_sites")["table"].items():
+        for cap, q in caps.items():
+            yield float(level), float(cap), q["spotless"], q["at_least"], q["enough"], q["test"]
+
+
+def plants():
+    """What six failures in 1,993 demands at 68 plants demonstrate, by assumption; levels as fractions of one."""
+    d, small = record("feedwater_plants"), "fitted, smallest number of demands"
+    cap, level, spread = d["caps"], d["certified_level"], d["published_fit"]["spread"]
+    yield "assumption", "cap_of_the_plants", "cap_of_the_shares", "method", "level"
+    yield "all plants are alike", None, None, "binomial limit for the pooled demands", d["pooled_limit"]
+    yield "failure probabilities follow a beta distribution", None, None, "profile likelihood", d["fit"]["largest_mean"]
+    yield "cap, demands unrelated to the failure probability", spread, cap["fitted"], "mean test", level["fitted"]
+    yield "larger cap, demands unrelated to the failure probability", d["largest_spread_used"], cap["largest"], "mean test", level["largest"]
+    yield "cap", spread, cap[small], "mean test", level[small]
+    yield "none", None, None, "pass or fail with one random demand per plant", d["no_cap"]["level"]
+
+
+def recordings():
+    """Labelled pedestrians, counted over all frames, and those that a detector finds."""
+    d, name = record("street_recordings"), dict(DPM="DPM", FRCNN="Faster R-CNN", SDP="SDP")
+    yield "benchmark", "recording", "detector", "labelled", "found", "miss_share"
+    for q, benchmark, detector in [(d["detectors"][k], "MOT17", v) for k, v in name.items()] + [(d[k], k, "supplied with the benchmark") for k in ("MOT15", "MOT20")]:
+        for row in zip(q["recordings"], q["labelled"], q["found"], q["losses"]):
+            yield benchmark, row[0], detector, *row[1:]
+
+
+def certified():
+    """The level below which the mean miss share of the seven recordings of MOT17 is certified; empty: none up to 1/2."""
+    d = record("street_recordings")
+    yield "detector", "variance_cap", "certified_level"
+    for k, v in dict(DPM="DPM", FRCNN="Faster R-CNN", SDP="SDP").items():
+        for cap, level in d["detectors"][k]["certified_level"].items():
+            yield v, float(cap), level
+    for cap in map(str, d["caps"]):
+        yield "no miss in any recording", float(cap), d["best_case"][cap]
 
 
 def text(x):
