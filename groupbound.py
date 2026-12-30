@@ -14,6 +14,7 @@ and the limit is the smallest alpha for which the right side, at its best t, is 
     factor(sites, k)                             measured losses between 0 and 1: limit = factor * average loss
     plan(k, ratio)                               number of sites that shows a level of ratio * mean in at least half of all demonstrations
     fewest_sites(k)                              with fewer sites there is no limit at all
+    raised(losses, k)                            the cap, or the spread of the losses in the sample if that is larger
 
 The error probability delta is 0.05 unless another one is given.
 """
@@ -169,3 +170,9 @@ def plan(k, ratio, delta=DELTA, most=5000):
         if shrink(sites, k, delta) > 0 and factor(sites, k, delta) * (1 + k / math.sqrt(sites)) <= ratio:
             return sites
     return None
+
+
+def raised(losses, k):
+    """the cap k, or the relative spread of the losses at the sites of the sample if that is larger; a raised cap can only make the limit larger"""
+    x = np.asarray(losses, float)
+    return max(k, float(x.std(ddof=1) / x.mean())) if x.sum() > 0 else k

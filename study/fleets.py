@@ -1,4 +1,4 @@
-"""The 282 fleets from the public records.   python study/fleets.py SOURCES OUT
+"""The fleets of eight public sources; more_fleets.py adds cars, railways and mines.   python study/fleets.py SOURCES OUT
 
 A fleet is a population of sites. Every site has a number of trials and a number of failed ones (hours and hours out of service for lifts and power networks). Kept are the sites
 with at least the number of trials given below, and the fleets with at least 30 such sites and a mean between 0 and 1/2.

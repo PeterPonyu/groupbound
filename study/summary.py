@@ -13,7 +13,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 import groupbound as S  # noqa: E402
 
 FLEETS, RES, OUT = map(Path, sys.argv[1:4])
-KINDS = ('components', 'cards', 'lifts', 'power', 'airports', 'aircraft', 'rockets', 'rides')
+KINDS = ('components', 'lifts', 'power', 'railways', 'mines', 'cards', 'rockets', 'airports', 'aircraft', 'cars', 'rides')
 COUNTS = ('site', 'pooled', 't', 'design', 'bootstrap', 'bca', 'ratio', 'bayes')
 LOSSES = ('site', 't', 'bootstrap', 'bca', 'estimated', 'hoeffding', 'bernstein', 'betting')
 CAPS = (.5, .75, 1, 1.5, 2)
@@ -99,7 +99,7 @@ def main():
     both = [(x['planned'], x['enough']) for x in need if x['planned'] and x['enough']]
     print('   planned / enough, median by level', {l: round(float(np.median([x['planned'] / x['enough'] for x in need if x['level'] == l and x['planned'] and x['enough'] and x['enough'] > 3])), 2) for l in (1.5, 2, 3, 5)}, len(both))
     if out['caps']:
-        for k in ('lifts', 'power', 'cards', 'rockets', 'rides', None):
+        for k in ('lifts', 'power', 'railways', 'mines', 'cards', 'rockets', 'cars', 'rides', None):
             v = [c for c in out['caps'] if k in (c['kind'], None)]
             print('caps from the earlier period:', k or 'all', len(v), {s: ('holds %.0f%%' % (100 * np.mean([c['ratio'] <= s for c in v])), 'largest wrong %.3f' % max(max(w for n, w in c['wrong'].items() if n.startswith(f'{s}|')) for c in v)) for s in (1, 1.25, 1.5, 2)})
     if out['worst']:

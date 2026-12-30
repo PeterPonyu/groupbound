@@ -26,6 +26,12 @@ def test_no_failure_is_the_closed_form_and_exact(sites, k, trials):
     assert (1 - share + share * (1 - a / share)**trials)**sites == pytest.approx(.05, rel=1e-5)
 
 
+def test_raised_cap():
+    assert gb.raised([.1, .1, .1], .5) == .5 and gb.raised([0, 0, 0], .5) == .5
+    assert gb.raised([0, 0, 0, .4], .5) == pytest.approx(2)
+    assert gb.factor(10, gb.raised([0, 0, 0, 0, 0, .1, .1, .1, .1, .1], .5)) > gb.factor(10, .5)
+
+
 def test_no_spread_is_the_binomial_limit():
     for trials, sites in ((100, 10), (20, 7)):
         assert gb.zero(trials, sites, 0.) == pytest.approx(beta.ppf(.95, 1, trials * sites), rel=1e-9)

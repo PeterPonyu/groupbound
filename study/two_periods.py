@@ -1,7 +1,8 @@
 """From the record of one period to a claim on the next.   python study/two_periods.py FLEETS OUT.json
 
 For every pair of periods: the claimed level is twice the mean of the earlier period, the cap is 1.5 times its spread, and the number of sites follows from the cap. So many sites are
-drawn from the later period without replacement. A claim is issued if the limit is at most the level; a limit is wrong if it lies below the mean of the later period.
+drawn from the later period without replacement. A claim is issued if the limit is at most the level; a limit is wrong if it lies below the mean of the later period. Cars, railways and
+mines are tested with their counts by counts.py.
 """
 import json
 import math
@@ -25,6 +26,8 @@ def both(folder):
     by = {(m['series'], m.get('period')): m['name'] for m in index}
     q = np.load(folder / 'rides_counts.npz')
     for meta, share in later.pairs(folder):
+        if meta['kind'] in ('cars', 'railways', 'mines'):
+            continue
         if meta['kind'] == 'rides':
             w, d = meta['series'].split('-', 1)
             g, k = ('people', 'vehicles', 'signals').index(w), list(q['detectors']).index(d)

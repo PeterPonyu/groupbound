@@ -1,6 +1,7 @@
 """Caps from earlier records: does the spread of one period hold as a cap for the next one, and how often is the limit wrong?   python study/next_period.py FLEETS OUT.json
 
-Pairs: consecutive years of lifts, escalators, power networks and graphics cards, consecutive periods of launchers, and for each detector the drives by day and by night.
+Pairs: consecutive years of lifts, escalators, power networks, graphics cards, cars, railways and mines, consecutive periods of launchers, and for each detector the drives by day and
+by night. With PART and PARTS behind OUT.json (0 8, 1 8, ...) a part of the pairs is computed.
 """
 import json
 import math
@@ -21,7 +22,7 @@ def pairs(folder):
     index, z = json.loads((folder / 'fleets.json').read_text())['fleets'], np.load(folder / 'fleets.npz')
     series = {}
     for m in index:
-        if m.get('period') and m['kind'] in ('lifts', 'power', 'cards', 'rockets'):
+        if m.get('period') and m['kind'] in ('lifts', 'power', 'cards', 'rockets', 'cars', 'railways', 'mines'):
             series.setdefault(m['series'], []).append(m)
     for name, v in series.items():
         v.sort(key=lambda m: m['period'])
@@ -39,8 +40,10 @@ def pairs(folder):
 
 
 if __name__ == '__main__':
-    folder, out, rows = Path(sys.argv[1]), Path(sys.argv[2]), []
-    for meta, share in pairs(folder):
+    folder, out, rows, part, parts = Path(sys.argv[1]), Path(sys.argv[2]), [], *(map(int, sys.argv[3:5]) if len(sys.argv) > 3 else (0, 1))
+    for i, (meta, share) in enumerate(pairs(folder)):
+        if i % parts != part:
+            continue
         mu, now = float(share.mean()), float(share.std() / share.mean())
         rng, wrong = np.random.default_rng(zlib.crc32((meta['series'] + str(meta['later'])).encode())), {}
         for sites in SITES:

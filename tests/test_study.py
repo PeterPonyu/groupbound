@@ -8,6 +8,8 @@ import numpy as np
 import pytest
 from scipy.stats import beta
 
+import caps
+import groupbound
 import limits
 
 HERE = Path(__file__).resolve().parents[1]
@@ -29,6 +31,28 @@ def test_beta_binomial_model_agrees_with_its_mean():
     f = rng.binomial(200, rng.beta(2, 98, (300, 30)))
     ratio, bayes = model.limits(f)
     assert .02 < np.median(ratio) < .04 and .02 < np.median(bayes) < .04
+
+
+def test_the_factor_of_pinelis_and_utev():
+    x = 1 / caps.known(20, 1.)
+    assert np.exp(-20 / 2 * (1 + x * np.log(x / np.e))) == pytest.approx(.05)
+    assert caps.known(20, 1.) == pytest.approx(2.99, abs=.01) and caps.known(20, 1.) > groupbound.factor(20, 1.)
+    assert caps.plan(caps.known, 1., 2) == 55 and caps.plan(groupbound.factor, 1., 2) == groupbound.plan(1., 2) == 29
+
+
+def test_demonstrations_with_counts(tmp_path):
+    rng, data, index = np.random.default_rng(5), {}, []
+    for year in (2001, 2002):
+        n = rng.integers(200000, 400000, 80).astype(float)
+        f = rng.binomial(n.astype(int), np.minimum(rng.gamma(4, .0001 / 4, 80), 1)).astype(float)
+        x = f / n
+        index.append(dict(name=f'toy-{year}', kind='mines', series='toy', period=year, least=50000, mean=float(x.mean()), spread=.5, spread_seen=float(x.std() / x.mean())))
+        data[f'toy-{year}:f'], data[f'toy-{year}:n'] = f, n
+    np.savez(tmp_path / 'fleets.npz', **data)
+    (tmp_path / 'fleets.json').write_text(json.dumps(dict(fleets=index, components=[])))
+    subprocess.run([sys.executable, '-B', str(HERE / 'study/counts.py'), str(tmp_path), str(tmp_path / 'out.json')], check=True)
+    r = json.loads((tmp_path / 'out.json').read_text())[0]
+    assert 10 < r['sites'] < 40 and r['below']['site'] <= .05 and r['issued']['site'] > .5
 
 
 def test_one_place(tmp_path):
