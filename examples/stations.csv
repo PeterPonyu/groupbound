@@ -1,0 +1,42 @@
+# Positions of the 40 stations of feedwater_plants.csv. Source: Wikidata (CC0), the station's own entry; degrees east and north.
+station,longitude,latitude
+Arkansas,-93.231,35.310
+Beaver Valley,-80.431,40.623
+Braidwood,-88.229,41.244
+Byron,-89.282,42.074
+Callaway,-91.780,38.762
+Calvert Cliffs,-76.442,38.432
+Catawba,-81.070,35.052
+Comanche Peak,-97.785,32.298
+Cook,-86.566,41.975
+Crystal River,-82.698,28.957
+Diablo Canyon,-120.856,35.211
+Farley,-85.112,31.223
+Fort Calhoun,-96.077,41.520
+Ginna,-77.310,43.278
+Harris,-78.955,35.633
+Indian Point,-73.952,41.270
+Kewaunee,-87.536,44.342
+Maine Yankee,-69.696,43.951
+McGuire,-80.948,35.432
+Millstone,-72.169,41.312
+North Anna,-77.789,38.061
+Oconee,-82.898,34.794
+Palisades,-86.314,42.323
+Palo Verde,-112.865,33.389
+Point Beach,-87.537,44.281
+Prairie Island,-92.633,44.622
+Robinson,-80.158,34.403
+Salem,-75.534,39.463
+San Onofre,-117.555,33.369
+Seabrook,-70.851,42.899
+Sequoyah,-85.092,35.226
+South Texas,-96.049,28.796
+St. Lucie,-80.246,27.349
+Summer,-81.315,34.299
+Surry,-76.698,37.166
+Three Mile Island,-76.725,40.152
+Vogtle,-81.761,33.143
+Waterford,-90.471,29.995
+Wolf Creek,-95.689,38.239
+Zion,-87.803,42.446

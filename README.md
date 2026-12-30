@@ -20,12 +20,15 @@ bounds(alpha=0.3, rho=0.05, clusters=8, delta=0.05)                   # what 8 s
 
 `python examples/certify_hospitals.py` shows an example with twenty simulated hospitals.
 
-## Two worked examples
+## Worked examples
 
 | Program | What it shows | Data |
 |---|---|---|
 | `examples/feedwater_plants.py` | what six failures to start in 1,993 demands at 68 nuclear plants say about the mean failure probability | `examples/feedwater_plants.csv`, from Table E-4 of [NUREG/CR-5500, Vol. 1](https://nrcoe.inl.gov/publicdocs/SystemStudies/nureg-cr-5500-vol-1.pdf) |
 | `examples/street_recordings.py FOLDER` | what seven video recordings say about the miss share of three pedestrian detectors | the label files of [MOT17](https://motchallenge.net/data/MOT17/), [MOT15](https://motchallenge.net/data/MOT15/) and [MOT20](https://motchallenge.net/data/MOT20/), to be put into `FOLDER` |
+| `examples/limits_on_real_sites.py` | how often three usual limits lie below the true mean if a few sites are drawn from these plants and recordings, whose mean is known: with ten plants the *t* limit does in 47% of draws, the mean test in none | the same two |
+
+`examples/street_frames.py FOLDER` picks the frame of each recording that the article shows; `examples/stations.csv` holds the positions of the stations.
 
 ## Recompute the results
 
@@ -41,6 +44,7 @@ Each program writes its result to `records/` within a minute.
 | `checks/rare_on_both_sides.py` | the lower bound for a rare bad site, over all samples in exact arithmetic |
 | `checks/regime_map.py` | the upper bound by number of sites and error level |
 | `checks/number_of_sites.py` | how many sites a demonstration needs |
+| `checks/limits_on_real_sites_exact.py` | the shares of wrong limits, summed exactly over all samples |
 
 `python make_source_data.py` writes the source data from `records/`. The finished files are at https://doi.org/10.6084/m9.figshare.35492713.
 

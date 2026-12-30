@@ -6,14 +6,14 @@ authors:
   - family-names: Fu
     given-names: Zeyu
     orcid: "https://orcid.org/0009-0001-8329-0108"
-version: 1.1.0
+version: 1.2.0
 license: MIT
 repository-code: "https://github.com/PeterPonyu/groupbound"
 identifiers:
   - type: doi
-    value: "10.5281/zenodo.25735552"
+    value: "10.5281/zenodo.25621800"
     description: Archived version of the code
-date-released: "2026-12-29"
+date-released: "2026-12-30"
 keywords:
   - reliability demonstration
   - hypothesis testing

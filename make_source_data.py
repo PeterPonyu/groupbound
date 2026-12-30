@@ -10,7 +10,8 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 FIGURE = dict(samples="samples", lower="lower_bound", borders="borders", upper="upper_bound", example="bounds", ratios="ratios", designs="designs", tests="three_tests",
-              constants="constants", levels="ratios_by_error_level", sites="number_of_sites", plants="plant_levels", recordings="recordings", certified="recording_levels")
+              constants="constants", levels="ratios_by_error_level", sites="number_of_sites", plants="plant_levels", recordings="recordings", certified="recording_levels",
+              wrong="wrong_limits", reach="reach")
 RULE = {"Cantelli mean": "mean, Cantelli", "M": "mean, Cantelli", "Bernstein mean": "mean, Bernstein", "Catoni": "Catoni sum", "C": "Catoni sum",
         "winsorised Bennett": "capped gains", "B": "capped gains", "influence function": "one-sided sum", "S": "one-sided sum", "order statistic": "count",
         "count": "count", "binarised": "binomial after rounding", "all-zero": "all losses zero", "random": "largest loss, randomised"}
@@ -150,6 +151,26 @@ def certified():
             yield v, float(cap), level
     for cap in map(str, d["caps"]):
         yield "no miss in any recording", float(cap), d["best_case"][cap]
+
+
+def reach():
+    """What a number of sites can show at alpha = 1/4 and delta = 0.05: true means below the first value are certified, above the second one no test can promise it."""
+    import groupbound as gb
+    yield "variance_cap", "clusters", "certified_below", "out_of_reach_above"
+    for cap in (0.2, 0.1, 0.05):
+        for g in np.unique(np.round(np.geomspace(2, 300, 48)).astype(int)):
+            b = gb.bounds(0.25, cap, int(g), 0.05)
+            yield cap, int(g), max(0.25 - b.upper, 0), max(0.25 - b.lower, 0)
+
+
+def wrong():
+    """How often an upper limit lies below the true mean if the sites are drawn from the real ones."""
+    d = record("limits_on_real_sites")
+    yield "population", "true_mean", "variance_cap", "sites", "limit", "share_wrong", "median_limit"
+    for k, name in dict(plants="68 plants, failures to start", SDP="seven recordings, SDP", FRCNN="seven recordings, Faster R-CNN", DPM="seven recordings, DPM").items():
+        for limit, words in dict(t="t limit", pooled="binomial limit for the pooled trials", mean="mean test").items():
+            for g, share, middle in zip(d[k]["sites"], d[k]["wrong"][limit], d[k]["median"][limit]):
+                yield name, d[k]["true_mean"], d[k]["cap"] if limit == "mean" else None, g, words, share, middle
 
 
 def text(x):
