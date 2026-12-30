@@ -1,90 +1,71 @@
-import itertools
-import json
+"""The numbers of the article, agreement of the functions with one another, and the error probability on fleets with a known mean."""
 import math
-from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy.stats import binom
+from scipy.stats import beta, binom
 
 import groupbound as gb
 
-RECORDS = Path(__file__).resolve().parents[1] / "records"
-DESIGNS = [(0.25, 0.1, 6, 0.05), (0.5, 0.5, 12, 0.05), (0.1, 0.02, 20, 0.01), (0.25, 0.05, 40, 0.1), (0.3, 0.01, 4, 0.001), (0.5, 1.0, 9, 0.1), (0.05, 0.05, 150, 0.01)]
+
+def test_numbers_of_the_article():
+    assert gb.limit(2, 100, 12, 1.0) == pytest.approx(0.00786, abs=5e-6)
+    assert gb.factor(20, 1.0) == pytest.approx(1.919, abs=5e-4)
+    assert round(gb.limit(0, 100, 12, 1.0), 5) == .00291 and round(gb.zero(100, 12, 1.0) * 1200, 2) == 3.49
+    assert round(gb.zero(1e9, 10, 1.0) * 1e10, 2) == 3.65                       # ten sites, spread as large as the mean: 3.65 in place of 3
+    assert [gb.plan(k, 2) for k in (.5, 1, 1.5, 2)] == [9, 29, 61, 106]
+    assert [gb.plan(k, 3) for k in (.5, 1, 1.5, 2)] == [5, 14, 29, 50]
+    assert [gb.fewest_sites(k) for k in (.5, 1, 1.5, 2)] == [2, 5, 9, 14]
 
 
-def chance(rule, clusters, low, high, share):
-    """Exact probability that the rule certifies if a cluster has the loss `high` with probability `share` and otherwise `low`."""
-    k = np.arange(clusters + 1)
-    weight = binom.pmf(k, clusters, share)
-    return sum(w * float(rule.probability(np.repeat([low, high], [clusters - n, n]))) for n, w in zip(k, weight) if w > 1e-14)
+@pytest.mark.parametrize("sites,k,trials", [(5, .5, 20), (12, 1., 100), (30, 1.5, 1000), (50, 2., 7)])
+def test_no_failure_is_the_closed_form_and_exact(sites, k, trials):
+    a = gb.limit(0, trials, sites, k)
+    assert a == pytest.approx(gb.zero(trials, sites, k), rel=1e-6)
+    share = 1 / (1 + k * k)
+    assert (1 - share + share * (1 - a / share)**trials)**sites == pytest.approx(.05, rel=1e-5)
 
 
-def two_points(mean, variance):
-    """Laws on two points of [0, 1] with this mean and with the largest variance up to `variance` that fits."""
-    for share in np.concatenate([np.geomspace(1e-4, 0.5, 14), 1 - np.geomspace(1e-4, 0.4, 13)]):
-        spread = min(math.sqrt(variance / (share * (1 - share))), mean / share, (1 - mean) / (1 - share))
-        yield max(mean - share * spread, 0.0), min(mean + (1 - share) * spread, 1.0), share
+def test_no_spread_is_the_binomial_limit():
+    for trials, sites in ((100, 10), (20, 7)):
+        assert gb.zero(trials, sites, 0.) == pytest.approx(beta.ppf(.95, 1, trials * sites), rel=1e-9)
+    assert gb.factor(8, 0.) == 1
 
 
-@pytest.mark.parametrize("design", DESIGNS)
-def test_every_rule_keeps_its_level_and_its_power(design):
-    alpha, rho, clusters, delta = design
-    for rule in gb.rules(*design):
-        for mean in (alpha, 1.2 * alpha):
-            assert max(chance(rule, clusters, *law) for law in two_points(mean, rho * mean * (1 - mean))) <= delta * (1 + 1e-9), rule.name
-        mean = alpha - rule.margin * (1 + 1e-9)
-        if mean > 0:
-            assert min(chance(rule, clusters, *law) for law in two_points(mean, rho * mean * (1 - mean))) >= 0.5 - 1e-9, rule.name
-    if gb.explicit_bound(*design) < math.inf:
-        assert any(rule.probability(np.zeros(clusters)) >= 0.5 - 1e-9 for rule in gb.rules(*design))
+def test_the_limit_rises_with_failures_and_spread_and_falls_with_sites():
+    v = [gb.limit(c, 50, 15, 1.) for c in range(6)]
+    assert all(np.diff(v) > 0)
+    assert all(np.diff([gb.limit(1, 50, 15, k) for k in (0, .5, 1, 1.5)]) > 0)
+    assert all(np.diff([gb.limit(1, 50, g, 1.) for g in (8, 12, 20, 40)]) < 0)
 
 
-@pytest.mark.parametrize("design", DESIGNS)
-def test_the_smallest_margin_lies_between_d_and_four_d(design):
-    b = gb.bounds(*design)
-    assert b.lower == math.inf or b.explicit <= b.lower <= b.upper * (1 + 1e-9) and b.upper <= 4 * b.explicit
+def test_uneven_trials():
+    assert gb.limit_uneven(3, [60] * 14, .8) == pytest.approx(gb.limit(3, 60, 14, .8), rel=1e-4)
+    a = gb.limit_uneven(0, [10, 200, 30, 400, 80, 90, 100, 60], .7)
+    share = 1 / (1 + .49)
+    assert np.prod([1 - share + share * (1 - a / share)**m for m in (10, 200, 30, 400, 80, 90, 100, 60)]) == pytest.approx(.05, rel=1e-5)
 
 
-def test_the_bounds_are_those_of_the_record():
-    rows = json.loads((RECORDS / "practical_levels.json").read_text())["rows"]
-    for q in rows[::29]:
-        b = gb.bounds(q["alpha"], q["rho"], q["G"], q["delta"])
-        assert (b.explicit, b.lower, b.upper) == pytest.approx((q["D"], q["lower"], q["upper"]), rel=1e-9)
+@pytest.mark.parametrize("c", [0, 1, 3, 8])
+def test_error_in_the_worst_fleet(c):
+    sites, trials, k = 12, 40, 1.
+    a = gb.limit(c, trials, sites, k)
+    many = np.arange(sites + 1)
+    wrong = (binom.pmf(many, sites, 1 / (1 + k * k)) * binom.cdf(c, many * trials, a * (1 + k * k))).sum()
+    assert wrong <= .05 + 1e-7
+    assert c or wrong == pytest.approx(.05, abs=1e-6)
 
 
-def test_an_impossible_design():
-    """Five clusters with a cap of 1/2 cannot certify a mean below 0.05 at the level 0.001, not even if every loss is 0."""
-    assert gb.bounds(0.05, 0.5, 5, 0.001) == (math.inf, math.inf, math.inf, None)
-    assert not gb.certify(np.zeros(5), 0.05, 0.5, 0.001) and not gb.certify(np.zeros(5), 0.05, 0.5, 0.001, np.random.default_rng(0))
+def test_error_in_a_gamma_fleet_and_in_a_fleet_with_few_bad_sites():
+    rng, sites, trials, mu = np.random.default_rng(1), 10, 300, .01
+    table = [gb.limit(c, trials, sites, 1.5) for c in range(40)]
+    for p in (rng.gamma(1 / 1.5**2, mu * 1.5**2, (20000, sites)), np.where(rng.random((20000, sites)) < .1, mu * 5.5, mu * .5)):
+        c = rng.binomial(trials, np.minimum(p, 1)).sum(1)
+        assert np.mean([table[i] < mu if i < 40 else False for i in c]) <= .05
 
 
-def test_certify():
-    low, high = np.full(20, 0.05), np.full(20, 0.24)
-    assert gb.certify(low, 0.25, 0.05, 0.05) and not gb.certify(high, 0.25, 0.05, 0.05)
-    drawn = [gb.certify(np.full(12, 0.17), 0.5, 1.0, 0.05, np.random.default_rng(seed)) for seed in range(40)]
-    assert any(drawn) and not all(drawn)                                                      # here the best test tosses a coin
-    for wrong in (dict(alpha=0.6), dict(rho=0), dict(delta=0.2)):
-        with pytest.raises(ValueError):
-            gb.certify(low, **{"alpha": 0.25, "rho": 0.05, "delta": 0.05, **wrong})
-    with pytest.raises(ValueError):
-        gb.certify([0.1, 1.2], 0.25, 0.1, 0.05)
-
-
-def test_the_upper_confidence_bound_covers_the_mean():
-    """One cluster in five is bad. With 15 clusters none is seen in 3.5% of the samples, and the bound must allow for that."""
-    p, low, high = 0.2, 0.05, 0.45
-    mean, rho = low + p * (high - low), p * (1 - p) * (high - low) ** 2
-    rho /= mean * (1 - mean)
-    covered = sum(binom.pmf(k, 15, p) for k in range(16) if gb.upper_confidence_bound(np.repeat([low, high], [15 - k, k]), rho, 0.05, step=0.02) >= mean)
-    assert covered >= 0.95
-    assert gb.upper_confidence_bound(np.full(30, 0.45), 0.5, 0.05, step=0.05) == 1.0
-
-
-def test_the_rounded_test_is_exact():
-    x = np.array([0.2, 0.7, 0.5])
-    direct = [0.0] * 4
-    for ones in itertools.product((0, 1), repeat=3):
-        direct[sum(ones)] += np.prod(np.where(ones, x, 1 - x))
-    assert gb._rounded(x, 0, 0.5) == pytest.approx(direct[0] + direct[1] / 2)
-    assert gb._rounded(x, -1, 0.5) == pytest.approx(direct[0] / 2) and gb._rounded(x, 3, 0.5) == pytest.approx(1)
+def test_measured_losses():
+    rng, k, sites = np.random.default_rng(2), 1., 15
+    x = np.where(rng.random((40000, sites)) < .5, 0, .2)                        # half of the sites have no loss: the worst fleet of spread 1, mean 0.1
+    assert (x.mean(1) * gb.factor(sites, k) < .1 * (1 - 1e-9)).mean() <= .05
+    assert math.isinf(gb.factor(4, 1.))                                          # too few sites

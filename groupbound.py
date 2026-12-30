@@ -1,258 +1,171 @@
-"""Certify that a mean loss is below a level, from a few independent clusters.
+"""An upper limit for the mean failure probability of a fleet whose sites differ, from trials at a few of them.
 
-A cluster (a hospital, a user, a task) gives one number in [0, 1], its mean loss. The clusters are independent draws from one law with mean mu
-and a variance of at most rho * mu * (1 - mu). A certificate says that mu is below alpha; it is wrong with probability at most delta.
+A site (a plant, a machine, a vehicle) fails a trial with its own probability p. Over the fleet p has the mean mu, and its standard deviation is at most k * mu; k is the cap for
+the relative spread. G sites are drawn at random, m trials are made at each, F trials fail in all. If mu is alpha, few failures are most probable in the fleet in which a share
+k^2/(1+k^2) of the sites never fails and every other site has the failure probability alpha (1+k^2). For every integer t > F
 
-    certify(losses, alpha, rho, delta)              True if the mean loss is certified to be below alpha
-    upper_confidence_bound(losses, rho, delta)      a level that the mean loss exceeds with probability at most delta
-    bounds(alpha, rho, clusters, delta)             how far below alpha the mean must lie before a test can say so
+    P(F <= c)  <=  E[ C(t-F+1, 2) ] / C(t-c+1, 2)          (C(j, 2) = 0 for j < 2; expectation in that fleet)
 
-The margin of a test is the distance below alpha at which it certifies with probability at least 1/2.
+and the limit is the smallest alpha for which the right side, at its best t, is at most delta. After no failure it is exact, and no smaller limit is possible.
+
+    limit(failures, trials, sites, k)            failures in all, the same number of trials at every site
+    limit_uneven(failures, trials_of_sites, k)   different numbers of trials
+    zero(trials, sites, k)                       closed form for no failure; times all trials it is the constant R of the rule of three
+    factor(sites, k)                             measured losses between 0 and 1: limit = factor * average loss
+    plan(k, ratio)                               number of sites that shows a level of ratio * mean in at least half of all demonstrations
+    fewest_sites(k)                              with fewer sites there is no limit at all
+
+The error probability delta is 0.05 unless another one is given.
 """
-from __future__ import annotations
-
 import math
-from typing import Callable, NamedTuple
+from functools import lru_cache
 
 import numpy as np
-from scipy.stats import beta, binom
+from scipy.optimize import brentq
+from scipy.special import bdtr, gammaln
 
-__version__ = "1.1.0"
-LN2 = math.log(2)
-
-
-class Rule(NamedTuple):
-    """A test. `probability` takes the array of cluster means and returns the probability of a certificate: 0 or 1, unless the test is randomised."""
-
-    name: str
-    margin: float
-    probability: Callable
-    randomised: bool = False
+DELTA = 0.05
 
 
-class Bounds(NamedTuple):
-    """Bounds on the smallest margin that any test can reach. All are infinite if no test certifies even a mean of 0 with probability 1/2."""
-
-    explicit: float      # the formula D; the smallest margin lies between D and 4 D
-    lower: float         # the larger of two_point_bound() and rare_cluster_bound()
-    upper: float         # the smallest margin of the tests in rules()
-    rule: str | None     # the test that reaches it
-
-
-def explicit_bound(alpha, rho, clusters, delta):
-    """The lower bound D in closed form."""
-    _check(alpha, rho, clusters, delta)
-    v, x = rho * alpha * (1 - alpha), math.expm1(-math.log(2 * delta) / clusters)
-    if v * x > alpha**2:
-        return math.inf
-    return max(min(math.sqrt(v * x), (1 - alpha) * x), math.sqrt(v * -math.log(4 * delta) / clusters))
+def _binomial(n, q):
+    """probabilities of 0 ... n"""
+    j = np.arange(n + 1)
+    if q >= 1:
+        return (j == n).astype(float)
+    return np.exp(gammaln(n + 1) - gammaln(j + 1) - gammaln(n - j + 1) + j * math.log(q) + (n - j) * math.log1p(-q))
 
 
-def bounds(alpha, rho, clusters, delta):
-    """Lower and upper bounds on the smallest margin for a design."""
-    explicit = explicit_bound(alpha, rho, clusters, delta)
-    if explicit == math.inf:
-        return Bounds(math.inf, math.inf, math.inf, None)
-    best = min(rules(alpha, rho, clusters, delta), key=lambda rule: rule.margin)
-    lower = max(explicit, two_point_bound(alpha, rho, clusters, delta), rare_cluster_bound(alpha, rho, clusters, delta))
-    return Bounds(explicit, lower, best.margin, best.name)
+def _q(alpha, k):
+    """share of the failing sites; losses of at most 1 leave no more spread than (1 - alpha)/alpha"""
+    return 1 / (1 + min(k * k, (1 - alpha) / alpha))
 
 
-def certify(losses, alpha, rho, delta, rng=None):
-    """True if the mean loss is certified to be below alpha.
+def _moment(t, size, p):
+    """E[C(t-F+1, 2)] for F ~ binomial(size, p), arrays of sizes"""
+    size = np.asarray(size, float)
 
-    The test with the smallest margin is used. This choice depends on the design (alpha, rho, delta, number of clusters) and not on the losses.
-    Two of the tests toss a coin; they are considered only if a numpy random generator is given.
-    """
-    x = _losses(losses)
-    rule = _best(alpha, rho, len(x), delta, rng is not None)
-    p = float(rule.probability(x))
-    return bool(p >= 1 or (rng is not None and rng.random() < p))
+    def cdf(j, n):
+        return np.where(j < 0, 0.0, np.where(n <= np.maximum(j, 0), 1.0, bdtr(np.maximum(j, 0), np.maximum(n, 1).astype(np.int64), p)))
+    return np.maximum((t * t + t) * cdf(t, size) - 2 * t * size * p * cdf(t - 1, size - 1) + size * (size - 1) * p * p * cdf(t - 2, size - 2), 0) / 2
 
 
-def upper_confidence_bound(losses, rho, delta, step=0.005):
-    """A multiple of `step` that the mean loss exceeds with probability at most delta, or 1 if the losses allow no bound up to 1/2."""
-    x, levels = _losses(losses), np.arange(1, round(0.5 / step) + 1) * step
-    refused = [k for k, a in enumerate(levels) if _best(a, rho, len(x), delta, False).probability(x) < 1]
-    if not refused:
-        return float(levels[0])
-    return float(levels[refused[-1] + 1]) if refused[-1] + 1 < len(levels) else 1.0          # one step more covers the means between two levels
+def bound(c, alpha, trials, sites, k, start=None):
+    """the right side at its best t, and this t: a bound on P(F <= c) if the mean failure probability is alpha"""
+    q = _q(alpha, k)
+    weight, p = _binomial(sites, q), min(alpha / q, 1.0)
+    keep = weight > 1e-17
+    size, weight = np.arange(sites + 1)[keep] * float(trials), weight[keep]
+    seen = {}
+
+    def value(t):
+        if t not in seen:
+            seen[t] = float(weight @ _moment(t, size, p)) / ((t - c + 1) * (t - c) / 2)
+        return seen[t]
+    t = max(start or c + 1, c + 1)
+    step = max(1, (t - c) // 8)
+    while True:                                                                 # the ratio falls to one minimum and rises again
+        if value(t + step) < value(t):
+            t += step
+            step *= 2
+        elif t - step > c and value(t - step) < value(t):
+            t -= step
+            step *= 2
+        elif step == 1:
+            return min(value(t), 1.0), t
+        else:
+            step = max(1, step // 4)
 
 
-# ---------------------------------------------------------------------------------------------------------------- the tests
-def rules(alpha, rho, clusters, delta):
-    """All tests for a design. Each certifies with probability at most delta if the mean is alpha or more."""
-    _check(alpha, rho, clusters, delta)
-    G, v, L = clusters, rho * alpha * (1 - alpha), math.log(1 / delta)
-    sd, out = math.sqrt(v / G), []
+def limit(c, trials, sites, k, delta=DELTA, near=None):
+    """smallest mean failure probability that c failures in sites * trials trials refute; near: a value in the neighbourhood, to save time"""
+    memory = [None]
 
-    # the plain mean, with Cantelli's and with Bernstein's inequality
-    cantelli, bernstein = sd * math.sqrt(1 / delta - 1), math.sqrt(2 * v * L / G) + alpha * L / (3 * G)
-    out.append(Rule("mean, Cantelli", cantelli + sd, lambda x: x.mean() <= alpha - cantelli))
-    out.append(Rule("mean, Bernstein", bernstein + sd, lambda x: alpha - x.mean() >= bernstein))
-
-    # the number of clusters above a threshold, with exact binomial tails
-    j = np.arange(min(G, 400))
-    p, q = beta.isf(delta, j + 1, G - j) * (1 + 1e-13), beta.isf(0.5, j + 1, G - j) * (1 - 1e-13)
-    j, p, q = j[p < 1], p[p < 1], q[p < 1]
-    if len(j):
-        margins = math.sqrt(v) * (np.sqrt(p / (1 - p)) + np.sqrt((1 - q) / q))
-        i = int(np.argmin(margins))
-        threshold = alpha - math.sqrt(v * p[i] / (1 - p[i]))
-        out.append(Rule("count", float(margins[i]), lambda x: (x > threshold).sum() <= j[i]))
-
-    # a sum of Catoni's function, centred half-way between the two means
-    share = (L + LN2) / G
-    if share < 1:
-        eta = 2 * math.sqrt(share / (1 - share))
-        scale, centre = eta / 2 / (1 + eta**2 / 4) / math.sqrt(v), alpha - eta * math.sqrt(v) / 2
-        out.append(Rule("Catoni sum", eta * math.sqrt(v), lambda x: _catoni(scale * (centre - x)).sum() >= (L - LN2) / 2))
-
-    # the mean of the gains alpha - x, each capped at tau, with Bennett's inequality
-    def capped(t):
-        u = math.exp(t)
-        h = (1 + u) * math.log1p(u) - u
-        b = 1 + u * math.sqrt(L / h)
-        room = math.sqrt(h / L) - b / G
-        return sd * (b + 1 / (4 * room)) if room > 0 else math.inf
-    t, margin = _minimise(capped, -4, 20)
-    if margin < math.inf:
-        u = math.exp(t)
-        tau = math.sqrt(v * G * ((1 + u) * math.log1p(u) - u) / L)
-        out.append(Rule("capped gains", margin, lambda x: np.minimum(alpha - x, tau).mean() >= u * v / tau))
-
-    # a one-sided sum, centred at the mean of the alternative
-    def one_sided(t):
-        c = math.exp(t)
-        m = L + 2 * c**2 + 2.5 * c
-        room = 1 - 4 * m / (3 * G)
-        return sd * m / c / (1 + math.sqrt(room)) if room > 0 else math.inf
-    t, shift = _minimise(one_sided, -3, 3)
-    if shift < math.inf:
-        c = math.exp(t)
-        out.append(Rule("one-sided sum", shift, lambda x: _one_sided(c / math.sqrt(G * v) * (x - alpha + shift)).sum() <= 2 / 3 * c**2 + 2.5 * c))
-
-    # every loss is rounded to 0 or 1 with its own value as the probability of 1; then the most powerful test for a binomial count
-    below, extra = _binomial_test(G, delta, np.array([alpha]))
-    mean, enough = _largest_mean(G, below, extra, np.array([alpha]))
-    if enough[0]:
-        out.append(Rule("binomial after rounding", float(alpha - mean[0]), lambda x: _rounded(x, int(below[0]), float(extra[0])), True))
-
-    # certify only if every loss is 0
-    log_certain = math.log(delta) + G * math.log1p(alpha**2 / v)
-    if log_certain >= -LN2:
-        chance = math.exp(min(0.0, log_certain))
-        out.append(Rule("all losses zero", alpha, lambda x: chance * (x == 0).all(), chance < 1))
-    return out
+    def f(a):
+        v, memory[0] = bound(c, math.exp(a), trials, sites, k, memory[0])
+        return math.log(max(v, 1e-300) / delta)
+    if c >= sites * trials or f(math.log1p(-1e-12)) > 0:
+        return 1.0
+    memory[0] = None
+    low, high = math.log(max(c / (sites * trials), 1e-15)), math.log1p(-1e-12)
+    if near:
+        a, b = max(low, math.log(near) - .25), min(high, math.log(near) + .25)
+        if f(a) > 0 >= f(b):
+            low, high = a, b
+    if f(low) <= 0:
+        return math.exp(low)
+    return math.exp(brentq(f, low, high, xtol=1e-7, rtol=1e-12))
 
 
-def _best(alpha, rho, clusters, delta, randomised):
-    return min((r for r in rules(alpha, rho, clusters, delta) if randomised or not r.randomised), key=lambda rule: rule.margin)
+def limit_uneven(c, trials, k, delta=DELTA):
+    """the same for sites with different numbers of trials; trials: one number per site"""
+    trials = np.asarray(trials, int)
+
+    def value(alpha):
+        q = _q(alpha, k)
+        p, best, top = min(alpha / q, 1.0), 1.0, int(c + 1)
+        reach = min(int(2 * c + 40), int(trials.sum()) + 1)
+        law = np.zeros(reach + 1)
+        law[0] = 1
+        for m in trials:
+            one = q * _binomial(int(m), p)[:reach + 1]
+            one[0] += 1 - q
+            law = np.convolve(law, one)[:reach + 1]
+        j = np.arange(reach + 1)
+        for t in range(top, reach + 1):
+            best = min(best, float(law @ (np.maximum(t - j + 1, 0) * np.maximum(t - j, 0) / 2)) / ((t - c + 1) * (t - c) / 2))
+        return best
+    low, high = max(c / trials.sum(), 1e-15), 1.0
+    if value(1 - 1e-12) > delta:
+        return 1.0
+    for _ in range(45):
+        a = math.sqrt(low * high)
+        low, high = (low, a) if value(a) <= delta else (a, high)
+    return high
 
 
-def _catoni(u):
-    return np.sign(u) * np.log1p(np.abs(u) + u**2 / 2)
+def zero(trials, sites, k, delta=DELTA):
+    """no failure in all: the mean failure probability is below this; infinite if the sites are too few (failure probabilities far below 1)"""
+    s = 1 + k * k
+    room = 1 - s * (1 - delta**(1 / sites))
+    return (1 - room**(1 / trials)) / s if room > 0 else math.inf
 
 
-def _one_sided(u):
-    u = np.minimum(u, 0.75)
-    return -np.log(1 - 2 * u + 4 / 3 * u**2)
+@lru_cache(None)
+def shrink(sites, k, delta=DELTA):
+    """largest g with P(average loss <= g * mean) <= delta by the same argument with (t - S)^2, S the sum of the losses"""
+    if k == 0:
+        return 1.0
+    q = 1 / (1 + k * k)
+    many, w = np.arange(sites + 1), _binomial(sites, q)
+    if w[0] > delta:
+        return 0.0
+    steps = np.exp(np.linspace(math.log(1e-3), math.log(sites + 1), 60))
+
+    def value(c):
+        """the right side at the best t for the sum c (in units of mean/q)"""
+        t = c + steps
+        v = (np.maximum(t[:, None] - many, 0)**2 @ w) / steps**2
+        i = int(v.argmin())
+        a, b = steps[max(i - 1, 0)], steps[min(i + 1, len(steps) - 1)]
+        fine = np.linspace(a, b, 200)
+        return min(v[i], float(((np.maximum(c + fine[:, None] - many, 0)**2 @ w) / fine**2).min()))
+    top = sites * q
+    return brentq(lambda c: math.log(max(value(c), 1e-300) / delta), 0, top * (1 - 1e-9), xtol=1e-9) / top if value(0) < delta else 0.0
 
 
-def _rounded(x, below, extra):
-    """P(K <= below) + extra * P(K = below + 1) for the number K of ones among independent coins with probabilities x."""
-    chance = np.ones(1)
-    for loss in x:
-        chance = np.append(chance, 0) * (1 - loss) + np.append(0, chance) * loss
-    return chance[:below + 1].sum() + (extra * chance[below + 1] if below + 1 < len(chance) else 0)
+def factor(sites, k, delta=DELTA):
+    g = shrink(sites, k, delta)
+    return 1 / g if g > 0 else math.inf
 
 
-def _minimise(f, low, high):
-    """Smallest value of f on 120 points, refined by a golden-section search. Every point is a valid tuning value."""
-    t = np.linspace(low, high, 120)
-    y = [f(s) for s in t]
-    i = int(np.argmin(y))
-    a, b = t[max(i - 1, 0)], t[min(i + 1, 119)]
-    for _ in range(80):
-        c, d = a + 0.381966 * (b - a), a + 0.618034 * (b - a)
-        a, b = (a, d) if f(c) <= f(d) else (c, b)
-    middle = (a + b) / 2
-    return min(((float(t[i]), y[i]), (float(middle), f(middle))), key=lambda pair: pair[1])
+def fewest_sites(k, delta=DELTA):
+    """smallest number of sites that gives any limit: with fewer, all of them may be free of failures by chance"""
+    return math.floor(math.log(1 / delta) / math.log(1 + 1 / (k * k))) + 1 if k > 0 else 1
 
 
-# ------------------------------------------------------------------------------------------------------ the lower bounds
-def _binomial_test(G, delta, p0):
-    """The most powerful test of level delta that certifies at small counts from Bin(G, p0): always up to `below`, with probability `extra` at the next."""
-    k = binom.ppf(delta, G, p0).astype(int)
-    below = np.where(binom.cdf(k, G, p0) <= delta, k, k - 1)
-    size, following = np.where(below >= 0, binom.cdf(below, G, p0), 0.0), binom.pmf(below + 1, G, p0)
-    return below, np.clip((delta - size) / np.where(following > 0, following, 1), 0, 1)
-
-
-def _largest_mean(G, below, extra, p0):
-    """The largest p1 < p0 at which that test has power 1/2, and whether it has this power at 0."""
-    def power(p):
-        return np.where(below >= 0, binom.cdf(below, G, p), 0.0) + extra * binom.pmf(below + 1, G, p)
-    low, high = np.zeros_like(p0), p0.copy()
-    enough = power(low) >= 0.5
-    for _ in range(60):
-        middle = (low + high) / 2
-        ok = power(middle) >= 0.5
-        low, high = np.where(ok, middle, low), np.where(ok, high, middle)
-    return np.where(enough, high, 0.0), enough
-
-
-def two_point_bound(alpha, rho, clusters, delta):
-    """The largest margin that two laws on two common points exclude. Every upper mass p0 of the law with mean alpha gives a valid bound."""
-    _check(alpha, rho, clusters, delta)
-
-    def excluded(p0):
-        p1 = _largest_mean(clusters, *_binomial_test(clusters, delta, p0), p0)[0]
-        spread = np.minimum(np.sqrt(rho * alpha * (1 - alpha) / (p0 * (1 - p0))), np.minimum((1 - alpha) / (1 - p0), alpha / p0))
-
-        def allowed(w):
-            mean = alpha - (p0 - p1) * w
-            return p1 * (1 - p1) * w**2 <= rho * mean * (1 - mean) * (1 + 1e-13)
-        low, high = np.zeros_like(spread), spread.copy()
-        for _ in range(60):
-            middle = (low + high) / 2
-            ok = allowed(middle)
-            low, high = np.where(ok, middle, low), np.where(ok, high, middle)
-        return (p0 - p1) * np.where(allowed(spread), spread, low)
-    grid = np.unique(np.concatenate([np.exp(np.linspace(math.log(1e-4), math.log(0.97), 420)), np.linspace(0.02, 0.97, 200)]))
-    coarse = excluded(grid)
-    i = int(np.argmax(coarse))
-    return float(max(coarse[i], excluded(np.linspace(grid[max(i - 1, 0)], grid[min(i + 1, len(grid) - 1)], 200)).max()))
-
-
-def rare_cluster_bound(alpha, rho, clusters, delta):
-    """The largest margin that two laws exclude which share one point, if the law with mean alpha has a rare bad cluster and the other a rare good one.
-
-    A sample that shows only the common point is certified with probability at most p; every p from delta to 1/2 gives a valid bound."""
-    _check(alpha, rho, clusters, delta)
-    v = rho * alpha * (1 - alpha)
-
-    def excluded(p):
-        odds = np.expm1(np.log(p / delta) / clusters)                       # of the rare bad cluster
-        t = np.minimum(np.sqrt(v * odds), (1 - alpha) * odds)
-        common, q = alpha - t, -np.expm1(-np.log(2 * (1 - p)) / clusters)   # q: the share of the rare good cluster
-        # the largest distance z <= common of the good cluster with q (1 - q) z^2 <= rho m (1 - m), where m = common - q z
-        a, b, c = q * (1 - q) + rho * q * q, rho * q * (1 - 2 * common), -rho * common * (1 - common)
-        z = np.where(a > 0, (-b + np.sqrt(np.maximum(b * b - 4 * a * c, 0))) / np.where(a > 0, 2 * a, 1), common)
-        return np.where(common >= 0, t + q * np.minimum(z, common), 0.0)
-    grid = delta + (0.5 - delta) * np.linspace(0, 1, 4001)
-    i = int(np.argmax(excluded(grid)))
-    return float(excluded(np.linspace(grid[max(i - 1, 0)], grid[min(i + 1, len(grid) - 1)], 4001)).max())
-
-
-# ------------------------------------------------------------------------------------------------------------ input checks
-def _check(alpha, rho, clusters, delta):
-    if not (0 < alpha <= 0.5 and 0 < rho <= 1 and clusters >= 1 and 0 < delta <= 0.1):
-        raise ValueError("needs 0 < alpha <= 1/2, 0 < rho <= 1, at least one cluster and 0 < delta <= 1/10")
-
-
-def _losses(losses):
-    x = np.asarray(losses, dtype=float)
-    if x.ndim != 1 or not len(x) or not ((x >= 0) & (x <= 1)).all():
-        raise ValueError("needs one mean loss in [0, 1] for every cluster")
-    return x
+def plan(k, ratio, delta=DELTA, most=5000):
+    """smallest number of sites for which factor * (1 + k/sqrt(sites)) is at most ratio"""
+    for sites in range(1, most):
+        if shrink(sites, k, delta) > 0 and factor(sites, k, delta) * (1 + k / math.sqrt(sites)) <= ratio:
+            return sites
+    return None
